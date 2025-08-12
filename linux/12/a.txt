@@ -1,0 +1,57 @@
+#include <linux/init.h>
+#include <linux/module.h>
+#include <linux/kernel.h>
+#include <linux/sched/signal.h>  // for `find_task_by_vpid`
+#include <linux/moduleparam.h>
+
+MODULE_LICENSE("GPL");
+MODULE_AUTHOR("YourName");
+MODULE_DESCRIPTION("LKM that changes the priority (nice value) of a process by PID");
+MODULE_VERSION("1.0");
+
+// Accept PID and new nice value as parameters
+static int pid = -1;
+static int new_nice = 0;
+
+module_param(pid, int, S_IRUGO);
+MODULE_PARM_DESC(pid, "PID of the target process");
+
+module_param(new_nice, int, S_IRUGO);
+MODULE_PARM_DESC(new_nice, "New nice value (-20 to 19)");
+
+static int __init change_priority_init(void) {
+    struct task_struct *task;
+
+    if (pid < 0 || new_nice < -20 || new_nice > 19) {
+        printk(KERN_INFO "Invalid PID or nice value\n");
+        return -EINVAL;
+    }
+
+    task = find_task_by_vpid(pid);
+
+    if (task == NULL) {
+        printk(KERN_INFO "No process found with PID %d\n", pid);
+        return -ESRCH;
+    }
+
+    printk(KERN_INFO "Before: PID=%d, nice=%d\n", pid, task_nice(task));
+    set_user_nice(task, new_nice);
+    printk(KERN_INFO "After: PID=%d, new nice=%d\n", pid, task_nice(task));
+
+    return 0;
+}
+
+static void __exit change_priority_exit(void) {
+    printk(KERN_INFO "Priority changer module unloaded.\n");
+}
+
+module_init(change_priority_init);
+module_exit(change_priority_exit);
+
+nano priority_changer.c
+nano Makefile
+make
+ps aux | grep [s]ome_program
+sudo insmod priority_changer.ko pid=1234 nice_val=-5
+dmesg | tail -n 10
+ps -o pid,ni,comm -p 1234 (to verify)
